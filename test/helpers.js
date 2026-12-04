@@ -22,12 +22,21 @@ function fakeHttp(handler) {
 	return { calls, httpRequestWithAuthentication };
 }
 
-function executeContext({ params = {}, handler, executionId = 'exec-1', items = [{ json: {} }] }) {
+function executeContext({
+	params = {},
+	handler,
+	executionId = 'exec-1',
+	items = [{ json: {} }],
+	runIndex = 0,
+	instanceId = 'instance-1',
+}) {
 	const http = fakeHttp(handler);
 	const ctx = {
 		calls: http.calls,
 		getNode: () => NODE,
 		getExecutionId: () => executionId,
+		getInstanceId: () => instanceId,
+		getWorkflowDataProxy: () => ({ $runIndex: runIndex }),
 		getInputData: () => items,
 		continueOnFail: () => false,
 		getNodeParameter: (name, itemIndex, fallback) => {

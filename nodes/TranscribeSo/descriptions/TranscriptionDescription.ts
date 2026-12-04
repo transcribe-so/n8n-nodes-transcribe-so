@@ -126,7 +126,7 @@ export const transcriptionFields: INodeProperties[] = [
 		type: 'boolean',
 		default: true,
 		description:
-			'Whether to add the full transcript text to the output when the transcription finishes in time',
+			'Whether to add the transcript as plain text (no speaker labels or timestamps, the same as Get Transcript with its defaults) when the transcription finishes in time',
 		displayOptions: {
 			show: {
 				resource: ['transcription'],
@@ -192,9 +192,9 @@ export const transcriptionFields: INodeProperties[] = [
 				name: 'maxChargeUsd',
 				type: 'number',
 				typeOptions: { minValue: 0, numberPrecision: 2 },
-				default: 0,
+				default: 1,
 				description:
-					"Refuse the job if it would cost more than this amount. 0 means no per-job limit (the key's monthly cap still applies).",
+					"Refuse the job if it would cost more than this amount. Remove this field for no per-job limit (the key's monthly cap still applies).",
 			},
 		],
 	},
@@ -274,12 +274,12 @@ export const transcriptionFields: INodeProperties[] = [
 			{
 				name: 'Plain Text',
 				value: 'txt',
-				description: 'Transcript text only, one paragraph per speaker turn',
+				description: 'The transcript as text, one paragraph per speaker turn, no title',
 			},
 			{
 				name: 'Markdown',
 				value: 'md',
-				description: 'Title, chapter list, then timestamped speaker turns',
+				description: 'Title, chapter list, then the speaker turns',
 			},
 		],
 		displayOptions: show(['getTranscript']),
@@ -291,6 +291,14 @@ export const transcriptionFields: INodeProperties[] = [
 		default: false,
 		description: 'Whether to prefix each turn or cue with its speaker label',
 		displayOptions: show(['getTranscript', 'getSubtitles']),
+	},
+	{
+		displayName: 'Timestamps',
+		name: 'timestamps',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to prefix each turn with its time in the recording',
+		displayOptions: show(['getTranscript']),
 	},
 
 	// ----------------------------------------------------------------

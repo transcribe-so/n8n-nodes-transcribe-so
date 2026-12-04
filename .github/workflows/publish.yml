@@ -4,6 +4,10 @@
 # provenance statement. This workflow uses npm trusted publishing (OIDC): there is
 # no NPM_TOKEN secret in this repository.
 #
+# The build job installs, lints, tests and packs without any publishing rights.
+# The publish job only receives the packed tarball and is the only job that can
+# mint an OIDC token.
+#
 # One-time setup (npm only lets you add a trusted publisher to a package that exists):
 #   1. Publish a placeholder version of the package once by hand.
 #   2. On npmjs.com open the package settings, Trusted Publisher, GitHub Actions:
@@ -23,25 +27,22 @@ permissions:
   contents: read
 
 jobs:
-  publish:
-    name: Publish to npm
+  build:
+    name: Build, test and pack
     runs-on: ubuntu-latest
-
     permissions:
       contents: read
-      id-token: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: 'pnpm'
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -60,8 +61,43 @@ jobs:
       - name: Build and test
         run: pnpm test
 
+      - name: Pack
+        run: |
+          mkdir -p package-out
+          pnpm pack --pack-destination package-out
+          ls -l package-out
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: package
+          path: package-out/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: package
+          path: package-out
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+
       - name: Publish with provenance
-        run: npm publish --provenance --access public
+        run: |
+          npm --version
+          npm publish package-out/*.tgz --provenance --access public
         env:
           # The package's prepublishOnly hook (n8n-node prerelease) refuses to publish without it.
           RELEASE_MODE: 'true'

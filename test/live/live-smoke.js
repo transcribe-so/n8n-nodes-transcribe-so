@@ -61,6 +61,8 @@ function executeContext(params, executionId = `live-${Date.now()}`) {
 	return {
 		getNode: () => NODE,
 		getExecutionId: () => executionId,
+		getInstanceId: () => 'live-instance',
+		getWorkflowDataProxy: () => ({ $runIndex: 0 }),
 		getInputData: () => [{ json: {} }],
 		continueOnFail: () => false,
 		getNodeParameter: (name, _i, fallback) =>

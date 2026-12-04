@@ -38,8 +38,20 @@ test('create sends an Idempotency-Key derived from execution, node and item', as
 		max_charge_usd: 0.5,
 		client_reference: 'row-7',
 	});
-	assert.equal(first.options.headers['Idempotency-Key'], idempotencyKey('exec-1', 'node-1234', 0));
-	assert.equal(second.options.headers['Idempotency-Key'], idempotencyKey('exec-1', 'node-1234', 1));
+	const parts = {
+		instanceId: 'instance-1',
+		executionId: 'exec-1',
+		nodeId: 'node-1234',
+		runIndex: 0,
+	};
+	assert.equal(
+		first.options.headers['Idempotency-Key'],
+		idempotencyKey({ ...parts, itemIndex: 0 }),
+	);
+	assert.equal(
+		second.options.headers['Idempotency-Key'],
+		idempotencyKey({ ...parts, itemIndex: 1 }),
+	);
 });
 
 test('create with wait returns the in-progress job on timeout instead of failing', async () => {
@@ -244,4 +256,132 @@ test('trigger: manual mode returns the latest completed job without touching sta
 	assert.equal(result[0][0].json.id, 4);
 	assert.deepEqual(staticData, {});
 	assert.equal(ctx.calls.length, 1);
+});
+
+const createParams = (additionalFields = {}) => ({
+	resource: 'transcription',
+	operation: 'create',
+	url: 'https://example.com/episode.mp3',
+	waitForCompletion: false,
+	additionalFields,
+});
+
+async function createKey(options) {
+	const ctx = executeContext({
+		params: createParams(),
+		handler: () => jsonResponse(202, { id: 1, status: 'processing' }),
+		...options,
+	});
+	await node.execute.call(ctx);
+	return ctx.calls[0].options.headers['Idempotency-Key'];
+}
+
+test('a Retry On Fail try replays the same Idempotency-Key (same execution and run index)', async () => {
+	const firstTry = await createKey({ runIndex: 2 });
+	const retry = await createKey({ runIndex: 2 });
+	assert.equal(firstTry, retry);
+});
+
+test('a later run of the node in the same execution gets a new Idempotency-Key', async () => {
+	const run0 = await createKey({ runIndex: 0 });
+	const run1 = await createKey({ runIndex: 1 });
+	assert.notEqual(run0, run1);
+	const otherInstance = await createKey({ runIndex: 0, instanceId: 'instance-2' });
+	assert.notEqual(run0, otherInstance);
+});
+
+test('max charge: 0 is sent as 0, unset sends nothing, numeric strings are accepted', async () => {
+	const bodyFor = async (additionalFields) => {
+		const ctx = executeContext({
+			params: createParams(additionalFields),
+			handler: () => jsonResponse(202, { id: 1, status: 'processing' }),
+		});
+		await node.execute.call(ctx);
+		return ctx.calls[0].options.body;
+	};
+	assert.equal((await bodyFor({ maxChargeUsd: 0 })).max_charge_usd, 0);
+	assert.equal('max_charge_usd' in (await bodyFor({})), false);
+	assert.equal('max_charge_usd' in (await bodyFor({ maxChargeUsd: '' })), false);
+	assert.equal((await bodyFor({ maxChargeUsd: '2.5' })).max_charge_usd, 2.5);
+});
+
+test('max charge: invalid values are refused before any request', async () => {
+	for (const bad of [null, Number.NaN, -1, 'abc', '  ', Infinity]) {
+		const ctx = executeContext({
+			params: createParams({ maxChargeUsd: bad }),
+			handler: () => jsonResponse(202, { id: 1 }),
+		});
+		await assert.rejects(
+			node.execute.call(ctx),
+			/Maximum Charge \(USD\) must be a number/,
+			String(bad),
+		);
+		assert.equal(ctx.calls.length, 0, String(bad));
+	}
+});
+
+test('create with wait keeps the job id even if a wait reply lacks it', async () => {
+	const ctx = executeContext({
+		params: { ...createParams(), waitForCompletion: true, maxWaitSeconds: 1 },
+		handler: (options) => {
+			if (options.method === 'POST') return jsonResponse(202, { id: 9, status: 'processing' });
+			return jsonResponse(200, { status: 'processing', _timed_out: true });
+		},
+	});
+	const [out] = await node.execute.call(ctx);
+	assert.equal(out[0].json.id, 9);
+	assert.equal(out[0].json.wait_timed_out, true);
+});
+
+test('Continue On Fail error items carry the job id when the job was created', async () => {
+	const ctx = executeContext({
+		params: { ...createParams(), waitForCompletion: true, maxWaitSeconds: 600 },
+		handler: (options) => {
+			if (options.method === 'POST') return jsonResponse(202, { id: 9, status: 'processing' });
+			return jsonResponse(200, { id: 9, status: 'failed', error: 'bad media' });
+		},
+	});
+	ctx.continueOnFail = () => true;
+	const [out] = await node.execute.call(ctx);
+	assert.equal(out[0].json.id, 9);
+	assert.match(out[0].json.error, /Transcription 9 failed/);
+});
+
+test('get transcript and create transcript_text use the same plain-text query', async () => {
+	const ctx = executeContext({
+		params: { resource: 'transcription', operation: 'getTranscript', transcriptionId: '9' },
+		handler: () => jsonResponse(200, 'text'),
+	});
+	await node.execute.call(ctx);
+	assert.deepEqual(ctx.calls[0].options.qs, {
+		format: 'txt',
+		speaker_labels: 'false',
+		timestamps: 'false',
+	});
+
+	const create = executeContext({
+		params: { ...createParams(), waitForCompletion: true, includeTranscript: true },
+		handler: (options) => {
+			if (options.method === 'POST') return jsonResponse(202, { id: 9, status: 'processing' });
+			if (options.url.endsWith('/wait')) return jsonResponse(200, { id: 9, status: 'completed' });
+			return jsonResponse(200, 'text');
+		},
+	});
+	await node.execute.call(create);
+	assert.deepEqual(create.calls[2].options.qs, ctx.calls[0].options.qs);
+});
+
+test('get many with a status filter always asks for full pages', async () => {
+	const ctx = executeContext({
+		params: {
+			resource: 'transcription',
+			operation: 'getAll',
+			returnAll: false,
+			limit: 5,
+			filters: { status: ['completed'] },
+		},
+		handler: () => jsonResponse(200, { data: [], next_cursor: null }),
+	});
+	await node.execute.call(ctx);
+	assert.equal(ctx.calls[0].options.qs.limit, 200);
 });

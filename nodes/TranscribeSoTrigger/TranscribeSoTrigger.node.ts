@@ -29,7 +29,8 @@ export class TranscribeSoTrigger implements INodeType {
 		group: ['trigger'],
 		version: [1],
 		subtitle: 'New completed transcription',
-		description: 'Starts the workflow when a transcription in your transcribe.so account completes',
+		description:
+			'(Beta) Starts the workflow when a transcription in your transcribe.so account completes',
 		defaults: {
 			name: 'transcribe.so Trigger',
 		},
@@ -59,7 +60,7 @@ export class TranscribeSoTrigger implements INodeType {
 			},
 			{
 				displayName:
-					'The first check after you activate the workflow only records where to start. Transcriptions that complete after that start the workflow.',
+					'Beta. The very first check only records where to start; later checks report each newly completed transcription once. After a reactivation it resumes from where it stopped. For now it only sees a job if it is among roughly your 200 most recently created transcriptions when it completes, so very old jobs that finish late can be missed.',
 				name: 'notice',
 				type: 'notice',
 				default: '',

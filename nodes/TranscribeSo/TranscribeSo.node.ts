@@ -55,9 +55,42 @@ function parseIdList(this: IExecuteFunctions, value: string, itemIndex: number):
 	return ids;
 }
 
+interface CreateState {
+	transcriptionId?: number;
+}
+
+export const TRANSCRIPT_TEXT_QUERY: IDataObject = {
+	format: 'txt',
+	speaker_labels: 'false',
+	timestamps: 'false',
+};
+
+function parseMaxCharge(
+	this: IExecuteFunctions,
+	raw: unknown,
+	itemIndex: number,
+): number | undefined {
+	if (raw === undefined || raw === '') return undefined;
+	const value =
+		typeof raw === 'number'
+			? raw
+			: typeof raw === 'string' && raw.trim() !== ''
+				? Number(raw.trim())
+				: Number.NaN;
+	if (!Number.isFinite(value) || value < 0) {
+		throw new NodeOperationError(
+			this.getNode(),
+			`Maximum Charge (USD) must be a number of 0 or more, got "${String(raw)}".`,
+			{ itemIndex },
+		);
+	}
+	return value;
+}
+
 async function createTranscription(
 	this: IExecuteFunctions,
 	itemIndex: number,
+	state: CreateState,
 ): Promise<IDataObject> {
 	const url = (this.getNodeParameter('url', itemIndex) as string).trim();
 	if (url === '') {
@@ -72,8 +105,8 @@ async function createTranscription(
 	};
 	const language = typeof additional.language === 'string' ? additional.language.trim() : '';
 	if (language !== '') body.language = language;
-	const maxCharge = Number(additional.maxChargeUsd ?? 0);
-	if (Number.isFinite(maxCharge) && maxCharge > 0) body.max_charge_usd = maxCharge;
+	const maxCharge = parseMaxCharge.call(this, additional.maxChargeUsd, itemIndex);
+	if (maxCharge !== undefined) body.max_charge_usd = maxCharge;
 	const clientReference =
 		typeof additional.clientReference === 'string' ? additional.clientReference.trim() : '';
 	if (clientReference !== '') body.client_reference = clientReference;
@@ -85,7 +118,13 @@ async function createTranscription(
 	const executionId = this.getExecutionId();
 	const node = this.getNode();
 	if (executionId) {
-		headers['Idempotency-Key'] = idempotencyKey(executionId, node.id ?? node.name, itemIndex);
+		headers['Idempotency-Key'] = idempotencyKey({
+			instanceId: this.getInstanceId(),
+			executionId,
+			nodeId: node.id ?? node.name,
+			runIndex: this.getWorkflowDataProxy(itemIndex).$runIndex,
+			itemIndex,
+		});
 	}
 
 	const created = await apiRequest.call(this, {
@@ -96,10 +135,10 @@ async function createTranscription(
 		itemIndex,
 	});
 	const job = created.body as IDataObject;
-	if (!waitForCompletion) return job;
-
 	const id = Number(job.id);
-	if (!Number.isFinite(id) || id < 1) return job;
+	if (Number.isFinite(id) && id >= 1) state.transcriptionId = id;
+	if (!waitForCompletion) return job;
+	if (state.transcriptionId === undefined) return job;
 	const maxWaitSeconds = this.getNodeParameter('maxWaitSeconds', itemIndex, 600) as number;
 	const includeTranscript = this.getNodeParameter('includeTranscript', itemIndex, true) as boolean;
 
@@ -113,7 +152,7 @@ async function createTranscription(
 					itemIndex,
 				})
 			).body as IDataObject,
-		{ node: this.getNode(), maxWaitSeconds },
+		{ node: this.getNode(), maxWaitSeconds, initial: job },
 	);
 
 	const result: IDataObject = { ...latest };
@@ -139,7 +178,7 @@ async function createTranscription(
 		const text = await getTextBody.call(
 			this,
 			`/transcriptions/${id}/transcript`,
-			{ format: 'txt' },
+			TRANSCRIPT_TEXT_QUERY,
 			itemIndex,
 			'text',
 		);
@@ -164,7 +203,8 @@ async function getManyTranscriptions(
 		typeof filters.clientReference === 'string' ? filters.clientReference.trim() : '';
 	if (clientReference !== '') qs.client_reference = clientReference;
 
-	const pageSize = limit === undefined ? 200 : Math.min(200, Math.max(1, limit));
+	const pageSize =
+		limit === undefined || statuses.length > 0 ? 200 : Math.min(200, Math.max(1, limit));
 	const fetchPage = async (cursor: string | undefined) => {
 		const page = await apiRequest.call(this, {
 			method: 'GET',
@@ -249,6 +289,7 @@ export class TranscribeSo implements INodeType {
 		const returnData: INodeExecutionData[] = [];
 
 		for (let i = 0; i < items.length; i++) {
+			const createState: CreateState = {};
 			try {
 				const resource = this.getNodeParameter('resource', i) as string;
 				const operation = this.getNodeParameter('operation', i) as string;
@@ -256,7 +297,7 @@ export class TranscribeSo implements INodeType {
 				if (resource === 'transcription') {
 					if (operation === 'create') {
 						returnData.push({
-							json: await createTranscription.call(this, i),
+							json: await createTranscription.call(this, i, createState),
 							pairedItem: { item: i },
 						});
 					} else if (operation === 'get') {
@@ -274,10 +315,15 @@ export class TranscribeSo implements INodeType {
 						const id = parseId.call(this, this.getNodeParameter('transcriptionId', i), i);
 						const format = this.getNodeParameter('transcriptFormat', i, 'txt') as string;
 						const speakerLabels = this.getNodeParameter('speakerLabels', i, false) as boolean;
+						const timestamps = this.getNodeParameter('timestamps', i, false) as boolean;
 						const text = await getTextBody.call(
 							this,
 							`/transcriptions/${id}/transcript`,
-							{ format, speaker_labels: speakerLabels ? 'true' : 'false' },
+							{
+								format,
+								speaker_labels: speakerLabels ? 'true' : 'false',
+								timestamps: timestamps ? 'true' : 'false',
+							},
 							i,
 							'text',
 						);
@@ -396,6 +442,9 @@ export class TranscribeSo implements INodeType {
 					returnData.push({
 						json: {
 							error: (error as Error).message,
+							...(createState.transcriptionId !== undefined
+								? { id: createState.transcriptionId }
+								: {}),
 							...(error instanceof NodeApiError && error.description
 								? { details: error.description }
 								: {}),

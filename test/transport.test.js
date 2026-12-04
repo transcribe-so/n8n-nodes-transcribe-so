@@ -177,15 +177,31 @@ test('paginate stops on a repeated cursor or an empty page', async () => {
 	assert.deepEqual(empty, []);
 });
 
-test('idempotencyKey is stable per execution, node and item', () => {
-	const key = idempotencyKey('exec-1', 'node-1', 0);
-	assert.equal(key, idempotencyKey('exec-1', 'node-1', 0));
+test('idempotencyKey is stable for the same instance, execution, node, run and item', () => {
+	const base = {
+		instanceId: 'i-1',
+		executionId: 'exec-1',
+		nodeId: 'node-1',
+		runIndex: 0,
+		itemIndex: 0,
+	};
+	const key = idempotencyKey(base);
+	assert.equal(key, idempotencyKey({ ...base }));
 	assert.match(key, /^n8n-[0-9a-f]{64}$/);
 	assert.ok(key.length <= 128);
-	assert.notEqual(key, idempotencyKey('exec-2', 'node-1', 0));
-	assert.notEqual(key, idempotencyKey('exec-1', 'node-2', 0));
-	assert.notEqual(key, idempotencyKey('exec-1', 'node-1', 1));
-	assert.notEqual(idempotencyKey('exec-1', 'node-11', 0), idempotencyKey('exec-11', 'node-1', 0));
+	for (const change of [
+		{ instanceId: 'i-2' },
+		{ executionId: 'exec-2' },
+		{ nodeId: 'node-2' },
+		{ runIndex: 1 },
+		{ itemIndex: 1 },
+	]) {
+		assert.notEqual(key, idempotencyKey({ ...base, ...change }), JSON.stringify(change));
+	}
+	assert.notEqual(
+		idempotencyKey({ ...base, executionId: 'exec-1', nodeId: 'node-11' }),
+		idempotencyKey({ ...base, executionId: 'exec-11', nodeId: 'node-1' }),
+	);
 });
 
 test('waitLoop returns as soon as the job is terminal', async () => {

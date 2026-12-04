@@ -7,7 +7,7 @@ This is an n8n community node package for [transcribe.so](https://transcribe.so)
 - [Installation](#installation)
 - [Credentials](#credentials)
 - [Operations](#operations)
-- [Trigger](#trigger)
+- [Trigger (Beta)](#trigger-beta)
 - [Using it as an AI agent tool](#using-it-as-an-ai-agent-tool)
 - [Long recordings: the Wait node callback pattern](#long-recordings-the-wait-node-callback-pattern)
 - [Compatibility](#compatibility)
@@ -36,10 +36,10 @@ A **read-only** key can get, list, download and search, but cannot start, ask or
 
 | Operation | What it does |
 | --- | --- |
-| **Create** | Starts a transcription of a public video, podcast or audio link. Optional: language, maximum charge in USD, your own client reference, and a callback URL. Turn on **Wait for Completion** to keep the step running until the job finishes (default limit 10 minutes). If the job is still running at the limit, the step returns the job with `status: "processing"` and `wait_timed_out: true` instead of failing, so you can check it later with **Get**. |
+| **Create** | Starts a transcription of a public video, podcast or audio link. Optional: language, maximum charge in USD, your own client reference, and a callback URL. Turn on **Wait for Completion** to keep the step running until the job finishes (default limit 10 minutes); the output then also carries `transcript_text`, the plain transcript without speaker labels or timestamps (the same text **Get Transcript** returns with its defaults). If the job is still running at the limit, the step returns the job with `status: "processing"` and `wait_timed_out: true` instead of failing, so you can check it later with **Get**. |
 | **Get** | Returns the status and details of one transcription. |
 | **Get Many** | Lists your transcriptions, newest first, with **Return All** or a **Limit**. Filter by status, client reference, or API-started jobs only. |
-| **Get Transcript** | Returns the full transcript as plain text or Markdown, optionally with speaker labels. |
+| **Get Transcript** | Returns the full transcript as plain text or Markdown. Speaker labels and timestamps are off by default and can be turned on. |
 | **Get Subtitles** | Returns an SRT, WebVTT, word-timed WebVTT or JSON subtitle file as binary data, ready for a file or upload node. |
 | **Ask** | Answers a question from one completed transcription, with citations that link to the exact moment. |
 | **Delete** | Deletes a transcription. This cannot be undone. |
@@ -53,17 +53,21 @@ A **read-only** key can get, list, download and search, but cannot start, ask or
 
 ### Costs and safety
 
-- Transcriptions are billed to your transcribe.so account. Use **Maximum Charge (USD)** on Create and a capped API key.
-- **Create** sends an `Idempotency-Key` built from the execution ID, the node ID and the item index. If n8n retries the node in the same execution (for example with **Retry On Fail**), the API returns the job it already started instead of starting and charging a second one. If you change the node's inputs between retries in the same execution, the API refuses the retry because the request body changed.
+- Transcriptions are billed to your transcribe.so account. Use **Maximum Charge (USD)** on Create and a capped API key. Leaving the field out means no per-job limit; 0 refuses any job that would cost money.
+- **Create** sends an `Idempotency-Key` built from the n8n instance, the execution, the node, the node's run index and the item index. If n8n retries the node with **Retry On Fail**, every try sends the same key and the API returns the job it already started instead of starting and charging a second one. A new run of the node (a loop, a second AI agent tool call, or a new execution) gets a new key and starts a new job.
+- The API stores the answer to a keyed create for 24 hours, errors included. If a create is refused with a 4xx (for example 400 invalid input or 402 insufficient funds), retrying with the same key returns the same refusal for 24 hours, so **Retry On Fail** cannot turn a refused create into a charge. Fix the cause and run the workflow again.
 - Questions (**Ask**) use your plan's daily question allowance. They are never billed to your wallet.
 
-## Trigger
+## Trigger (Beta)
 
 **transcribe.so Trigger** is a polling trigger that starts your workflow when a transcription completes. Set how often it checks in the node's **Poll Times** setting.
 
 - The first check after you activate the workflow only records where to start. Jobs that complete after that start the workflow, one item per job.
 - Each check re-reads a short window of recent completions and skips jobs it has already reported, so a job is reported once even when several finish at the same moment.
+- If you deactivate the workflow and activate it again later, it continues from where it stopped.
 - When you test the trigger in the editor, it returns your most recent completed transcription.
+
+The trigger is in beta. Until the transcribe.so list endpoint can sort by completion time, each check reads your jobs newest-created first, so a job is only reported if it is among roughly your 200 most recently created transcriptions when it completes. A long job that finishes after you started many newer ones can be missed. Use the Wait node pattern below when every job must be handled.
 
 ## Using it as an AI agent tool
 

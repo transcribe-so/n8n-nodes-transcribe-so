@@ -20,7 +20,7 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/transcribe-so/n8n-nodes-transcribe-so.git"
+		"url": "https://github.com/transcribe-so/n8n-nodes-transcribe-so"
 	},
 	"bugs": {
 		"url": "https://github.com/transcribe-so/n8n-nodes-transcribe-so/issues"
@@ -40,7 +40,8 @@
 		"prepublishOnly": "n8n-node prerelease"
 	},
 	"files": [
-		"dist"
+		"dist",
+		"!dist/tsconfig.tsbuildinfo"
 	],
 	"n8n": {
 		"n8nNodesApiVersion": 1,

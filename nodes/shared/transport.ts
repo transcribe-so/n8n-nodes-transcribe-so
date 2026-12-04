@@ -11,9 +11,11 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeOperationError } from 'n8n-workflow';
 
+import packageJson from '../../package.json';
+
 export const API_BASE_URL = 'https://transcribe.so/api/v1';
 export const CREDENTIAL_NAME = 'transcribeSoApi';
-export const USER_AGENT = 'n8n-nodes-transcribe-so/0.1.0';
+export const USER_AGENT = `n8n-nodes-transcribe-so/${packageJson.version}`;
 export const API_KEYS_URL = 'https://transcribe.so/settings/api-keys';
 
 export type TranscribeSoContext = IExecuteFunctions | IPollFunctions | ILoadOptionsFunctions;
@@ -215,9 +217,21 @@ export async function paginate<T>(
 	return results;
 }
 
-export function idempotencyKey(executionId: string, nodeId: string, itemIndex: number): string {
+export interface IdempotencyParts {
+	instanceId: string;
+	executionId: string;
+	nodeId: string;
+	runIndex: number;
+	itemIndex: number;
+}
+
+export function idempotencyKey(parts: IdempotencyParts): string {
 	const digest = createHash('sha256')
-		.update(`${executionId}\u0000${nodeId}\u0000${itemIndex}`)
+		.update(
+			[parts.instanceId, parts.executionId, parts.nodeId, parts.runIndex, parts.itemIndex].join(
+				'\u0000',
+			),
+		)
 		.digest('hex');
 	return `n8n-${digest}`;
 }
@@ -226,6 +240,7 @@ export const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled'];
 
 export interface WaitLoopOptions {
 	node: INode;
+	initial?: IDataObject;
 	maxWaitSeconds: number;
 	now?: () => number;
 	perCallSeconds?: number;
@@ -256,13 +271,14 @@ export async function waitLoop(
 	const isTransient = options.isTransient ?? isTransientError;
 	const maxConsecutiveFailures = 2;
 	let consecutiveFailures = 0;
-	let job: IDataObject = {};
+	const initial = options.initial ?? {};
+	let job: IDataObject = { ...initial };
 	for (let call = 0; call < maxCalls; call++) {
 		const remaining = Math.ceil((deadline - now()) / 1000);
 		if (call > 0 && remaining <= 0) break;
 		const timeout = Math.max(1, Math.min(perCall, remaining));
 		try {
-			job = await fetchWait(timeout);
+			job = { ...initial, ...(await fetchWait(timeout)) };
 			consecutiveFailures = 0;
 		} catch (error) {
 			consecutiveFailures++;
