@@ -65,12 +65,22 @@ export const TRANSCRIPT_TEXT_QUERY: IDataObject = {
 	timestamps: 'false',
 };
 
+function maxChargeFieldIsSet(this: IExecuteFunctions): boolean {
+	const additional = this.getNode().parameters?.additionalFields;
+	return (
+		!!additional &&
+		typeof additional === 'object' &&
+		!Array.isArray(additional) &&
+		Object.prototype.hasOwnProperty.call(additional, 'maxChargeUsd')
+	);
+}
+
 function parseMaxCharge(
 	this: IExecuteFunctions,
 	raw: unknown,
 	itemIndex: number,
 ): number | undefined {
-	if (raw === undefined || raw === '') return undefined;
+	if (!maxChargeFieldIsSet.call(this)) return undefined;
 	const value =
 		typeof raw === 'number'
 			? raw
@@ -85,6 +95,18 @@ function parseMaxCharge(
 		);
 	}
 	return value;
+}
+
+function currentRunIndex(this: IExecuteFunctions, itemIndex: number): number {
+	const runIndex: unknown = this.getWorkflowDataProxy(itemIndex).$runIndex;
+	if (typeof runIndex !== 'number' || !Number.isInteger(runIndex) || runIndex < 0) {
+		throw new NodeOperationError(
+			this.getNode(),
+			'Could not read the node run index, so a safe Idempotency-Key cannot be built. Nothing was started.',
+			{ itemIndex },
+		);
+	}
+	return runIndex;
 }
 
 async function createTranscription(
@@ -122,7 +144,7 @@ async function createTranscription(
 			instanceId: this.getInstanceId(),
 			executionId,
 			nodeId: node.id ?? node.name,
-			runIndex: this.getWorkflowDataProxy(itemIndex).$runIndex,
+			runIndex: currentRunIndex.call(this, itemIndex),
 			itemIndex,
 		});
 	}

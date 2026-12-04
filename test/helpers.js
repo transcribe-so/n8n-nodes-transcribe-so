@@ -29,11 +29,15 @@ function executeContext({
 	items = [{ json: {} }],
 	runIndex = 0,
 	instanceId = 'instance-1',
+	nodeParameters,
 }) {
 	const http = fakeHttp(handler);
 	const ctx = {
 		calls: http.calls,
-		getNode: () => NODE,
+		getNode: () => ({
+			...NODE,
+			parameters: nodeParameters ?? (typeof params === 'object' ? params : {}),
+		}),
 		getExecutionId: () => executionId,
 		getInstanceId: () => instanceId,
 		getWorkflowDataProxy: () => ({ $runIndex: runIndex }),

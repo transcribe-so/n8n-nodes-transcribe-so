@@ -56,6 +56,7 @@ A **read-only** key can get, list, download and search, but cannot start, ask or
 - Transcriptions are billed to your transcribe.so account. Use **Maximum Charge (USD)** on Create and a capped API key. Leaving the field out means no per-job limit; 0 refuses any job that would cost money.
 - **Create** sends an `Idempotency-Key` built from the n8n instance, the execution, the node, the node's run index and the item index. If n8n retries the node with **Retry On Fail**, every try sends the same key and the API returns the job it already started instead of starting and charging a second one. A new run of the node (a loop, a second AI agent tool call, or a new execution) gets a new key and starts a new job.
 - The API stores the answer to a keyed create for 24 hours, errors included. If a create is refused with a 4xx (for example 400 invalid input or 402 insufficient funds), retrying with the same key returns the same refusal for 24 hours, so **Retry On Fail** cannot turn a refused create into a charge. Fix the cause and run the workflow again.
+- The same holds for a job that starts and later fails: **Retry On Fail** replays the same key and gets back the same failed job instead of starting a fresh one. To try again, run a new execution or change the node's inputs.
 - Questions (**Ask**) use your plan's daily question allowance. They are never billed to your wallet.
 
 ## Trigger (Beta)

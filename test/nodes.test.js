@@ -290,7 +290,7 @@ test('a later run of the node in the same execution gets a new Idempotency-Key',
 	assert.notEqual(run0, otherInstance);
 });
 
-test('max charge: 0 is sent as 0, unset sends nothing, numeric strings are accepted', async () => {
+test('max charge: 0 is sent as 0, an absent field sends nothing, numeric strings are accepted', async () => {
 	const bodyFor = async (additionalFields) => {
 		const ctx = executeContext({
 			params: createParams(additionalFields),
@@ -301,12 +301,11 @@ test('max charge: 0 is sent as 0, unset sends nothing, numeric strings are accep
 	};
 	assert.equal((await bodyFor({ maxChargeUsd: 0 })).max_charge_usd, 0);
 	assert.equal('max_charge_usd' in (await bodyFor({})), false);
-	assert.equal('max_charge_usd' in (await bodyFor({ maxChargeUsd: '' })), false);
 	assert.equal((await bodyFor({ maxChargeUsd: '2.5' })).max_charge_usd, 2.5);
 });
 
 test('max charge: invalid values are refused before any request', async () => {
-	for (const bad of [null, Number.NaN, -1, 'abc', '  ', Infinity]) {
+	for (const bad of [undefined, '', null, Number.NaN, -1, 'abc', '  ', Infinity]) {
 		const ctx = executeContext({
 			params: createParams({ maxChargeUsd: bad }),
 			handler: () => jsonResponse(202, { id: 1 }),
@@ -384,4 +383,38 @@ test('get many with a status filter always asks for full pages', async () => {
 	});
 	await node.execute.call(ctx);
 	assert.equal(ctx.calls[0].options.qs.limit, 200);
+});
+
+test('max charge: an expression that resolves to nothing never starts an uncapped job', async () => {
+	for (const resolved of [undefined, '']) {
+		const ctx = executeContext({
+			params: createParams({ maxChargeUsd: resolved }),
+			nodeParameters: { additionalFields: { maxChargeUsd: '={{ $json.budget }}' } },
+			handler: () => jsonResponse(202, { id: 1 }),
+		});
+		await assert.rejects(node.execute.call(ctx), /Maximum Charge \(USD\) must be a number/);
+		assert.equal(ctx.calls.length, 0);
+	}
+});
+
+test('max charge: no ceiling only when the field is absent from the node', async () => {
+	const ctx = executeContext({
+		params: createParams({}),
+		nodeParameters: { additionalFields: { language: 'en' } },
+		handler: () => jsonResponse(202, { id: 1 }),
+	});
+	await node.execute.call(ctx);
+	assert.equal('max_charge_usd' in ctx.calls[0].options.body, false);
+});
+
+test('create refuses to run without a valid run index', async () => {
+	for (const bad of [null, -1, 1.5, '0', Number.NaN]) {
+		const ctx = executeContext({
+			params: createParams(),
+			runIndex: bad,
+			handler: () => jsonResponse(202, { id: 1 }),
+		});
+		await assert.rejects(node.execute.call(ctx), /run index/);
+		assert.equal(ctx.calls.length, 0, String(bad));
+	}
 });
