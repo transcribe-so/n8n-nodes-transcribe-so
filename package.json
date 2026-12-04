@@ -1,0 +1,66 @@
+{
+	"name": "n8n-nodes-transcribe-so",
+	"version": "0.1.0",
+	"description": "n8n nodes for transcribe.so: transcribe public video, podcast and audio links, get transcripts and subtitles, ask questions and find quotes across your library.",
+	"license": "MIT",
+	"homepage": "https://transcribe.so/developers/docs",
+	"keywords": [
+		"n8n-community-node-package",
+		"n8n",
+		"transcribe.so",
+		"transcription",
+		"speech-to-text",
+		"subtitles",
+		"podcast"
+	],
+	"author": {
+		"name": "transcribe.so",
+		"email": "seunghun@transcribe.so",
+		"url": "https://transcribe.so"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/transcribe-so/n8n-nodes-transcribe-so.git"
+	},
+	"bugs": {
+		"url": "https://github.com/transcribe-so/n8n-nodes-transcribe-so/issues"
+	},
+	"packageManager": "pnpm@11.3.0",
+	"engines": {
+		"node": ">=20.15"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"build:watch": "tsc --watch",
+		"dev": "n8n-node dev",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"test": "n8n-node build && node --test test/",
+		"release": "n8n-node release",
+		"prepublishOnly": "n8n-node prerelease"
+	},
+	"files": [
+		"dist"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"strict": true,
+		"credentials": [
+			"dist/credentials/TranscribeSoApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/TranscribeSo/TranscribeSo.node.js",
+			"dist/nodes/TranscribeSoTrigger/TranscribeSoTrigger.node.js"
+		]
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "1.4.3",
+		"eslint": "9.32.0",
+		"prettier": "3.6.2",
+		"release-it": "^21.1.0",
+		"typescript": "5.9.2"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	}
+}

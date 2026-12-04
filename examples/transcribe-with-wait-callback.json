@@ -1,0 +1,83 @@
+{
+	"name": "Transcribe a link and continue when it is done (Wait node callback)",
+	"nodes": [
+		{
+			"parameters": {},
+			"id": "6c1f1c34-0001-4c3e-9a51-000000000001",
+			"name": "When clicking 'Execute workflow'",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [0, 0]
+		},
+		{
+			"parameters": {
+				"resource": "transcription",
+				"operation": "create",
+				"url": "https://example.com/episode-149.mp3",
+				"waitForCompletion": false,
+				"additionalFields": {
+					"callbackUrl": "={{ $execution.resumeUrl }}",
+					"maxChargeUsd": 1,
+					"clientReference": "episode-149"
+				}
+			},
+			"id": "6c1f1c34-0001-4c3e-9a51-000000000002",
+			"name": "transcribe.so",
+			"type": "n8n-nodes-transcribe-so.transcribeSo",
+			"typeVersion": 1,
+			"position": [220, 0],
+			"credentials": {
+				"transcribeSoApi": {
+					"id": "",
+					"name": "transcribe.so account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"resume": "webhook",
+				"httpMethod": "POST",
+				"options": {}
+			},
+			"id": "6c1f1c34-0001-4c3e-9a51-000000000003",
+			"name": "Wait for transcribe.so",
+			"type": "n8n-nodes-base.wait",
+			"typeVersion": 1.1,
+			"position": [440, 0],
+			"webhookId": "6c1f1c34-0001-4c3e-9a51-0000000000aa"
+		},
+		{
+			"parameters": {
+				"resource": "transcription",
+				"operation": "getTranscript",
+				"transcriptionId": "={{ $('transcribe.so').item.json.id }}",
+				"transcriptFormat": "md"
+			},
+			"id": "6c1f1c34-0001-4c3e-9a51-000000000004",
+			"name": "Get Transcript",
+			"type": "n8n-nodes-transcribe-so.transcribeSo",
+			"typeVersion": 1,
+			"position": [660, 0],
+			"credentials": {
+				"transcribeSoApi": {
+					"id": "",
+					"name": "transcribe.so account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"When clicking 'Execute workflow'": {
+			"main": [[{ "node": "transcribe.so", "type": "main", "index": 0 }]]
+		},
+		"transcribe.so": {
+			"main": [[{ "node": "Wait for transcribe.so", "type": "main", "index": 0 }]]
+		},
+		"Wait for transcribe.so": {
+			"main": [[{ "node": "Get Transcript", "type": "main", "index": 0 }]]
+		}
+	},
+	"settings": {
+		"executionOrder": "v1"
+	}
+}

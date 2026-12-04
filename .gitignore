@@ -1,0 +1,8 @@
+dist
+node_modules
+*.tsbuildinfo
+package-lock.json
+yarn.lock
+.env
+.env.*
+.DS_Store

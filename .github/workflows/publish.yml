@@ -1,0 +1,67 @@
+# Publishes the package to npm when a version tag (v0.1.1, v1.0.0, ...) is pushed.
+#
+# n8n requires community nodes to be published from GitHub Actions with an npm
+# provenance statement. This workflow uses npm trusted publishing (OIDC): there is
+# no NPM_TOKEN secret in this repository.
+#
+# One-time setup (npm only lets you add a trusted publisher to a package that exists):
+#   1. Publish a placeholder version of the package once by hand.
+#   2. On npmjs.com open the package settings, Trusted Publisher, GitHub Actions:
+#        Organization or user: transcribe-so
+#        Repository:           n8n-nodes-transcribe-so
+#        Workflow filename:    publish.yml
+#   3. Push a version tag that matches package.json, for example `git tag v0.1.0`.
+
+name: Publish
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the tag matches package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
+            exit 1
+          fi
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Build and test
+        run: pnpm test
+
+      - name: Publish with provenance
+        run: npm publish --provenance --access public
+        env:
+          # The package's prepublishOnly hook (n8n-node prerelease) refuses to publish without it.
+          RELEASE_MODE: 'true'

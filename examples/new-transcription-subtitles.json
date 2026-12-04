@@ -1,0 +1,75 @@
+{
+	"name": "When a transcription completes, get its subtitles and transcript",
+	"nodes": [
+		{
+			"parameters": {
+				"pollTimes": {
+					"item": [{ "mode": "everyMinute" }]
+				},
+				"event": "transcriptionCompleted"
+			},
+			"id": "8a2e7d10-0002-4b7c-8f11-000000000001",
+			"name": "transcribe.so Trigger",
+			"type": "n8n-nodes-transcribe-so.transcribeSoTrigger",
+			"typeVersion": 1,
+			"position": [0, 0],
+			"credentials": {
+				"transcribeSoApi": {
+					"id": "",
+					"name": "transcribe.so account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"resource": "transcription",
+				"operation": "getSubtitles",
+				"transcriptionId": "={{ $json.id }}",
+				"subtitleFormat": "srt",
+				"subtitlePreset": "podcast",
+				"binaryPropertyName": "data"
+			},
+			"id": "8a2e7d10-0002-4b7c-8f11-000000000002",
+			"name": "Get Subtitles",
+			"type": "n8n-nodes-transcribe-so.transcribeSo",
+			"typeVersion": 1,
+			"position": [220, 0],
+			"credentials": {
+				"transcribeSoApi": {
+					"id": "",
+					"name": "transcribe.so account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"resource": "transcription",
+				"operation": "ask",
+				"transcriptionId": "={{ $('transcribe.so Trigger').item.json.id }}",
+				"question": "List the three most important points, with timestamps."
+			},
+			"id": "8a2e7d10-0002-4b7c-8f11-000000000003",
+			"name": "Ask",
+			"type": "n8n-nodes-transcribe-so.transcribeSo",
+			"typeVersion": 1,
+			"position": [440, 0],
+			"credentials": {
+				"transcribeSoApi": {
+					"id": "",
+					"name": "transcribe.so account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"transcribe.so Trigger": {
+			"main": [[{ "node": "Get Subtitles", "type": "main", "index": 0 }]]
+		},
+		"Get Subtitles": {
+			"main": [[{ "node": "Ask", "type": "main", "index": 0 }]]
+		}
+	},
+	"settings": {
+		"executionOrder": "v1"
+	}
+}
