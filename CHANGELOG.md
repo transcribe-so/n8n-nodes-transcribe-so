@@ -1,8 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+First release on npm (the 0.1.0 tag never published: its staging step read the tarball path as a GitHub shorthand).
+The trigger reads completed jobs in the order they finished.
+
 ## 0.1.0
 
-First release.
+Not published.
 
 - Credential **transcribe.so API** (API key, tested with `GET /api/v1/me`).
 - Node **transcribe.so**, usable as an AI agent tool:
