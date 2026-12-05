@@ -60,7 +60,7 @@ export class TranscribeSoTrigger implements INodeType {
 			},
 			{
 				displayName:
-					'Beta. The very first check only records where to start; later checks report each newly completed transcription once. After a reactivation it resumes from where it stopped. For now it only sees a job if it is among roughly your 200 most recently created transcriptions when it completes, so very old jobs that finish late can be missed.',
+					'Beta. The very first check only records where to start; later checks report each newly completed transcription once, in the order they finished. After a reactivation it resumes from where it stopped.',
 				name: 'notice',
 				type: 'notice',
 				default: '',

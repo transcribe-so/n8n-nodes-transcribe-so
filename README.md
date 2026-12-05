@@ -68,7 +68,7 @@ A **read-only** key can get, list, download and search, but cannot start, ask or
 - If you deactivate the workflow and activate it again later, it continues from where it stopped.
 - When you test the trigger in the editor, it returns your most recent completed transcription.
 
-The trigger is in beta. Until the transcribe.so list endpoint can sort by completion time, each check reads your jobs newest-created first, so a job is only reported if it is among roughly your 200 most recently created transcriptions when it completes. A long job that finishes after you started many newer ones can be missed. Use the Wait node pattern below when every job must be handled.
+The trigger is in beta. Each check reads your completed jobs in the order they finished and reports each one once, so a long job that finishes after you started many newer ones is still reported. Use the Wait node pattern below when a workflow must act on one specific job.
 
 ## Using it as an AI agent tool
 
