@@ -6,8 +6,11 @@
 #
 # The build job installs, lints, tests and packs without any publishing rights
 # (and without a dependency cache). The publish job runs in the `npm-publish`
-# environment, only receives the packed tarball, publishes it with lifecycle
-# scripts disabled, and is the only job that can mint an OIDC token.
+# environment, only receives the packed tarball, STAGES it (`npm stage publish`)
+# with lifecycle scripts disabled, and is the only job that can mint an OIDC token.
+# The trusted publisher is stage-only: nothing goes live until a maintainer
+# approves the staged version on npmjs.com (Staged Packages) or with
+# `npm stage approve <id>`, both behind 2FA.
 #
 # One-time setup (npm only lets you add a trusted publisher to a package that exists):
 #   1. Publish a placeholder version of the package once by hand.
@@ -16,7 +19,9 @@
 #        Repository:           n8n-nodes-transcribe-so
 #        Workflow filename:    publish.yml
 #        Environment:          npm-publish
+#        Allowed actions:      leave "Allow npm publish" and "Allow npm dist-tag" unchecked
 #   3. Push a version tag that matches package.json, for example `git tag v0.1.0`.
+#   4. Approve the staged version on npmjs.com.
 
 name: Publish
 
@@ -96,7 +101,8 @@ jobs:
           node-version: 24
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Publish with provenance
+      - name: Stage with provenance (a maintainer approves it on npmjs.com)
         run: |
+          npm install -g npm@^11.15.0 --ignore-scripts
           npm --version
-          npm publish package-out/*.tgz --provenance --access public --ignore-scripts
+          npm stage publish package-out/*.tgz --provenance --access public --ignore-scripts
