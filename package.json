@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-transcribe-so",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "n8n nodes for transcribe.so: transcribe public video, podcast and audio links, get transcripts and subtitles, ask questions and find quotes across your library.",
 	"license": "MIT",
 	"homepage": "https://transcribe.so/developers/docs",
