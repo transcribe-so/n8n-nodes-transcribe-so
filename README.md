@@ -18,6 +18,8 @@ This is an n8n community node package for [transcribe.so](https://transcribe.so)
 
 Self-hosted n8n: open **Settings > Community Nodes > Install**, enter `n8n-nodes-transcribe-so`, and confirm. See the [community nodes installation guide](https://docs.n8n.io/integrations/community-nodes/installation/) for other ways to install.
 
+On n8n 3.x, installing or updating this node needs `N8N_UNVERIFIED_PACKAGES_ENABLED=true` until n8n verifies it.
+
 The package has no runtime dependencies.
 
 ## Credentials

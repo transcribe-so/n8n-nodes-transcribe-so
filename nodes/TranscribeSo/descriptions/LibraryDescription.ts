@@ -83,7 +83,7 @@ export const libraryFields: INodeProperties[] = [
 		default: '',
 		placeholder: '4821,4822',
 		description:
-			'Optional comma-separated transcription IDs (up to 50) to limit the search to. Leave empty to use the whole library.',
+			'Optional comma-separated transcription IDs (up to 50) to limit the search to. Also accepts an expression that returns a number or an array of IDs. Leave empty to use the whole library.',
 		displayOptions: {
 			show: {
 				resource: ['library'],
