@@ -8,6 +8,7 @@ const {
 	TranscribeSoTrigger,
 } = require('../dist/nodes/TranscribeSoTrigger/TranscribeSoTrigger.node');
 const { idempotencyKey } = require('../dist/nodes/shared/transport');
+const { NodeOperationError } = require('n8n-workflow');
 const { executeContext, pollContext, jsonResponse, job } = require('./helpers');
 
 const node = new TranscribeSo();
@@ -204,6 +205,179 @@ test('find quote returns one item per hit with a readable timestamp', async () =
 	assert.equal(out.length, 1);
 	assert.equal(out[0].json.timestamp, '01:01');
 	assert.equal(ctx.calls[0].options.qs.transcription_ids, '4821,4822');
+});
+
+async function findQuoteIds(transcriptionIds) {
+	const ctx = executeContext({
+		params: { resource: 'library', operation: 'findQuote', query: 'pricing', transcriptionIds },
+		handler: () => jsonResponse(200, { hits: [] }),
+	});
+	await node.execute.call(ctx);
+	return ctx.calls[0].options.qs.transcription_ids;
+}
+
+test('find quote accepts ids as a number, numeric string, comma list or array', async () => {
+	assert.equal(await findQuoteIds(4821), '4821');
+	assert.equal(await findQuoteIds('4821'), '4821');
+	assert.equal(await findQuoteIds(' 4821 ,, 4822 , '), '4821,4822');
+	assert.equal(await findQuoteIds([4821, '4822']), '4821,4822');
+	assert.equal(await findQuoteIds(['4821, 4822', 4823]), '4821,4822,4823');
+	assert.equal(await findQuoteIds(''), undefined);
+	assert.equal(await findQuoteIds([]), undefined);
+	assert.equal(await findQuoteIds(null), undefined);
+});
+
+test('find quote refuses bad ids before any request', async () => {
+	for (const bad of [
+		'abc',
+		0,
+		-3,
+		4821.5,
+		'12x',
+		'12.0',
+		'9007199254740993',
+		[4821, 'nope'],
+		[4821, null],
+		[undefined],
+		{ id: 4821 },
+		Number.NaN,
+	]) {
+		const ctx = executeContext({
+			params: {
+				resource: 'library',
+				operation: 'findQuote',
+				query: 'pricing',
+				transcriptionIds: bad,
+			},
+			handler: () => jsonResponse(200, { hits: [] }),
+		});
+		await assert.rejects(
+			node.execute.call(ctx),
+			(error) =>
+				error instanceof NodeOperationError &&
+				error.context.itemIndex === 0 &&
+				/not a valid transcription ID|empty entry/.test(error.message),
+			String(bad),
+		);
+		assert.equal(ctx.calls.length, 0);
+	}
+});
+
+test('find quote refuses more than 50 ids before any request', async () => {
+	const ids = Array.from({ length: 51 }, (_, index) => index + 1);
+	assert.equal((await findQuoteIds(ids.slice(0, 50))).split(',').length, 50);
+	const ctx = executeContext({
+		params: { resource: 'library', operation: 'findQuote', query: 'pricing', transcriptionIds: ids },
+		handler: () => jsonResponse(200, { hits: [] }),
+	});
+	await assert.rejects(
+		node.execute.call(ctx),
+		(error) =>
+			error instanceof NodeOperationError &&
+			error.context.itemIndex === 0 &&
+			/at most 50/.test(error.message),
+	);
+	assert.equal(ctx.calls.length, 0);
+});
+
+test('a long invalid id is shortened in the error message', async () => {
+	const circular = { id: 'x'.repeat(200) };
+	circular.self = circular;
+	for (const bad of ['9'.repeat(200) + 'x', circular]) {
+		const ctx = executeContext({
+			params: { resource: 'transcription', operation: 'get', transcriptionId: bad },
+			handler: () => jsonResponse(200, {}),
+		});
+		await assert.rejects(node.execute.call(ctx), (error) => {
+			assert.ok(error instanceof NodeOperationError);
+			assert.ok(error.message.length < 160, error.message);
+			return true;
+		});
+		assert.equal(ctx.calls.length, 0);
+	}
+});
+
+test('a one-element array works as a single transcription id', async () => {
+	const ctx = executeContext({
+		params: { resource: 'transcription', operation: 'get', transcriptionId: [4821] },
+		handler: () => jsonResponse(200, { id: 4821 }),
+	});
+	await node.execute.call(ctx);
+	assert.equal(ctx.calls[0].options.url, '/transcriptions/4821');
+});
+
+test('create drops a NaN client reference and a boolean language', async () => {
+	const ctx = executeContext({
+		params: {
+			resource: 'transcription',
+			operation: 'create',
+			url: 'https://example.com/episode.mp3',
+			waitForCompletion: false,
+			additionalFields: { clientReference: Number.NaN, language: true },
+		},
+		handler: () => jsonResponse(202, { id: 1, status: 'processing' }),
+	});
+	await node.execute.call(ctx);
+	assert.equal('client_reference' in ctx.calls[0].options.body, false);
+	assert.equal('language' in ctx.calls[0].options.body, false);
+});
+
+test('ask library sends numeric ids from an expression as an array', async () => {
+	const ctx = executeContext({
+		params: { resource: 'library', operation: 'askLibrary', question: 42, transcriptionIds: 7 },
+		handler: () => jsonResponse(200, { answer: 'ok' }),
+	});
+	await node.execute.call(ctx);
+	assert.deepEqual(ctx.calls[0].options.body, { question: '42', transcription_ids: [7] });
+});
+
+test('find quote accepts a numeric query from an expression', async () => {
+	const ctx = executeContext({
+		params: { resource: 'library', operation: 'findQuote', query: 2024 },
+		handler: () => jsonResponse(200, { hits: [] }),
+	});
+	await node.execute.call(ctx);
+	assert.equal(ctx.calls[0].options.qs.q, '2024');
+});
+
+test('create keeps a numeric client reference and string max charge from expressions', async () => {
+	const ctx = executeContext({
+		params: {
+			resource: 'transcription',
+			operation: 'create',
+			url: 'https://example.com/episode.mp3',
+			waitForCompletion: false,
+			additionalFields: { clientReference: 1234, maxChargeUsd: '0.75' },
+		},
+		handler: () => jsonResponse(202, { id: 1, status: 'processing' }),
+	});
+	await node.execute.call(ctx);
+	assert.equal(ctx.calls[0].options.body.client_reference, '1234');
+	assert.equal(ctx.calls[0].options.body.max_charge_usd, 0.75);
+});
+
+test('get many filters by a numeric client reference', async () => {
+	const ctx = executeContext({
+		params: {
+			resource: 'transcription',
+			operation: 'getAll',
+			returnAll: false,
+			limit: 5,
+			filters: { clientReference: 99 },
+		},
+		handler: () => jsonResponse(200, { data: [], next_cursor: null }),
+	});
+	await node.execute.call(ctx);
+	assert.equal(ctx.calls[0].options.qs.client_reference, '99');
+});
+
+test('a numeric transcription id from an expression works for get', async () => {
+	const ctx = executeContext({
+		params: { resource: 'transcription', operation: 'get', transcriptionId: 4821 },
+		handler: () => jsonResponse(200, { id: 4821 }),
+	});
+	await node.execute.call(ctx);
+	assert.equal(ctx.calls[0].options.url, '/transcriptions/4821');
 });
 
 test('an invalid transcription id is refused before any request', async () => {

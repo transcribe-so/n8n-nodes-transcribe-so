@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Fix: Find Quote and Ask (Library) no longer fail with `value.split is not a function` when Transcription IDs is an expression that returns a number, such as `{{ $json.id }}`. The field now accepts a number, a comma separated list, or an array of numbers or strings, and names any value that is not a positive whole number.
+- Text fields (query, question, media URL, language, client reference, callback URL) also accept numbers from expressions. A numeric client reference is no longer dropped.
+- README: on n8n 3.x set `N8N_UNVERIFIED_PACKAGES_ENABLED=true` to see the community node install option.
+
 ## 0.1.1
 
 First release on npm (the 0.1.0 tag never published: its staging step read the tarball path as a GitHub shorthand).

@@ -29,30 +29,74 @@ const SUBTITLE_TYPES: Record<string, { extension: string; mimeType: string }> = 
 	json: { extension: 'json', mimeType: 'application/json' },
 };
 
+function textParam(value: unknown): string {
+	if (typeof value === 'string') return value.trim();
+	if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+	if (typeof value === 'bigint') return String(value);
+	return '';
+}
+
+function describeValue(value: unknown): string {
+	let text: string;
+	if (typeof value === 'object' && value !== null) {
+		try {
+			text = JSON.stringify(value) ?? String(value);
+		} catch {
+			text = Object.prototype.toString.call(value);
+		}
+	} else {
+		text = String(value ?? '').trim();
+	}
+	return text.length > 80 ? `${text.slice(0, 77)}...` : text;
+}
+
+function invalidId(this: IExecuteFunctions, value: unknown, itemIndex: number): NodeOperationError {
+	return new NodeOperationError(
+		this.getNode(),
+		`"${describeValue(value)}" is not a valid transcription ID. Use the numeric ID, for example 4821.`,
+		{ itemIndex },
+	);
+}
+
 function parseId(this: IExecuteFunctions, value: unknown, itemIndex: number): number {
-	const text = String(value ?? '').trim();
-	if (!/^\d+$/.test(text) || Number(text) < 1) {
-		throw new NodeOperationError(
-			this.getNode(),
-			`"${text}" is not a valid transcription ID. Use the numeric ID, for example 4821.`,
-			{ itemIndex },
-		);
+	const single = Array.isArray(value) && value.length === 1 ? value[0] : value;
+	if (typeof single === 'object' && single !== null) throw invalidId.call(this, single, itemIndex);
+	const text = String(single ?? '').trim();
+	if (!/^\d+$/.test(text) || Number(text) < 1 || !Number.isSafeInteger(Number(text))) {
+		throw invalidId.call(this, single, itemIndex);
 	}
 	return Number(text);
 }
 
-function parseIdList(this: IExecuteFunctions, value: string, itemIndex: number): number[] {
-	const parts = value
-		.split(',')
-		.map((part) => part.trim())
+function idListParts(this: IExecuteFunctions, value: unknown, itemIndex: number): unknown[] {
+	if (Array.isArray(value)) {
+		return value.flatMap((entry) => {
+			if (entry === undefined || entry === null) {
+				throw new NodeOperationError(
+					this.getNode(),
+					'Transcription IDs contains an empty entry (null or undefined). Remove it or use a numeric ID, for example 4821.',
+					{ itemIndex },
+				);
+			}
+			return idListParts.call(this, entry, itemIndex);
+		});
+	}
+	if (value === undefined || value === null) return [];
+	if (typeof value === 'object') return [value];
+	return String(value).split(',');
+}
+
+function parseIdList(this: IExecuteFunctions, value: unknown, itemIndex: number): number[] {
+	const parts = idListParts
+		.call(this, value, itemIndex)
+		.map((part) => (typeof part === 'string' ? part.trim() : part))
 		.filter((part) => part !== '');
-	const ids = parts.map((part) => parseId.call(this, part, itemIndex));
-	if (ids.length > 50) {
+	if (parts.length > 50) {
 		throw new NodeOperationError(this.getNode(), 'Use at most 50 transcription IDs.', {
 			itemIndex,
 		});
 	}
-	return ids;
+	return parts.map((part) => parseId.call(this, part, itemIndex));
 }
 
 interface CreateState {
@@ -114,7 +158,7 @@ async function createTranscription(
 	itemIndex: number,
 	state: CreateState,
 ): Promise<IDataObject> {
-	const url = (this.getNodeParameter('url', itemIndex) as string).trim();
+	const url = textParam(this.getNodeParameter('url', itemIndex));
 	if (url === '') {
 		throw new NodeOperationError(this.getNode(), 'Media URL is required.', { itemIndex });
 	}
@@ -125,15 +169,13 @@ async function createTranscription(
 		source: (additional.source as string) || 'external_url',
 		url,
 	};
-	const language = typeof additional.language === 'string' ? additional.language.trim() : '';
+	const language = textParam(additional.language);
 	if (language !== '') body.language = language;
 	const maxCharge = parseMaxCharge.call(this, additional.maxChargeUsd, itemIndex);
 	if (maxCharge !== undefined) body.max_charge_usd = maxCharge;
-	const clientReference =
-		typeof additional.clientReference === 'string' ? additional.clientReference.trim() : '';
+	const clientReference = textParam(additional.clientReference);
 	if (clientReference !== '') body.client_reference = clientReference;
-	const callbackUrl =
-		typeof additional.callbackUrl === 'string' ? additional.callbackUrl.trim() : '';
+	const callbackUrl = textParam(additional.callbackUrl);
 	if (callbackUrl !== '') body.callback_url = callbackUrl;
 
 	const headers: IDataObject = {};
@@ -221,8 +263,7 @@ async function getManyTranscriptions(
 	const statuses = Array.isArray(filters.status) ? (filters.status as string[]) : [];
 	if (statuses.length > 0) qs.status = statuses.join(',');
 	if (filters.apiOnly === true) qs.api_only = 'true';
-	const clientReference =
-		typeof filters.clientReference === 'string' ? filters.clientReference.trim() : '';
+	const clientReference = textParam(filters.clientReference);
 	if (clientReference !== '') qs.client_reference = clientReference;
 
 	const pageSize =
@@ -388,7 +429,7 @@ export class TranscribeSo implements INodeType {
 						});
 					} else if (operation === 'ask') {
 						const id = parseId.call(this, this.getNodeParameter('transcriptionId', i), i);
-						const question = (this.getNodeParameter('question', i) as string).trim();
+						const question = textParam(this.getNodeParameter('question', i));
 						const response = await apiRequest.call(this, {
 							method: 'POST',
 							path: `/transcriptions/${id}/ask`,
@@ -410,10 +451,9 @@ export class TranscribeSo implements INodeType {
 						});
 					}
 				} else if (resource === 'library') {
-					const idsText = (this.getNodeParameter('transcriptionIds', i, '') as string) ?? '';
-					const ids = parseIdList.call(this, idsText, i);
+					const ids = parseIdList.call(this, this.getNodeParameter('transcriptionIds', i, ''), i);
 					if (operation === 'findQuote') {
-						const query = (this.getNodeParameter('query', i) as string).trim();
+						const query = textParam(this.getNodeParameter('query', i));
 						const limit = this.getNodeParameter('limit', i, 50) as number;
 						const qs: IDataObject = { q: query, limit };
 						if (ids.length > 0) qs.transcription_ids = ids.join(',');
@@ -439,7 +479,7 @@ export class TranscribeSo implements INodeType {
 							});
 						}
 					} else if (operation === 'askLibrary') {
-						const question = (this.getNodeParameter('question', i) as string).trim();
+						const question = textParam(this.getNodeParameter('question', i));
 						const body: IDataObject = { question };
 						if (ids.length > 0) body.transcription_ids = ids;
 						const response = await apiRequest.call(this, {
