@@ -377,8 +377,9 @@ export class TranscribeSo implements INodeType {
 					} else if (operation === 'getTranscript') {
 						const id = parseId.call(this, this.getNodeParameter('transcriptionId', i), i);
 						const format = this.getNodeParameter('transcriptFormat', i, 'txt') as string;
-						const speakerLabels = this.getNodeParameter('speakerLabels', i, false) as boolean;
-						const timestamps = this.getNodeParameter('timestamps', i, false) as boolean;
+						const options = this.getNodeParameter('options', i, {}) as IDataObject;
+						const speakerLabels = Boolean(options.speakerLabels);
+						const timestamps = Boolean(options.timestamps);
 						const text = await getTextBody.call(
 							this,
 							`/transcriptions/${id}/transcript`,
@@ -398,7 +399,8 @@ export class TranscribeSo implements INodeType {
 						const id = parseId.call(this, this.getNodeParameter('transcriptionId', i), i);
 						const format = this.getNodeParameter('subtitleFormat', i, 'srt') as string;
 						const preset = this.getNodeParameter('subtitlePreset', i, 'youtube') as string;
-						const speakerLabels = this.getNodeParameter('speakerLabels', i, false) as boolean;
+						const options = this.getNodeParameter('options', i, {}) as IDataObject;
+						const speakerLabels = Boolean(options.speakerLabels);
 						const binaryPropertyName = this.getNodeParameter(
 							'binaryPropertyName',
 							i,
@@ -451,7 +453,12 @@ export class TranscribeSo implements INodeType {
 						});
 					}
 				} else if (resource === 'library') {
-					const ids = parseIdList.call(this, this.getNodeParameter('transcriptionIds', i, ''), i);
+					const options = this.getNodeParameter('options', i, {}) as IDataObject;
+					const ids = parseIdList.call(
+						this,
+						options.transcriptionIds === undefined ? '' : options.transcriptionIds,
+						i,
+					);
 					if (operation === 'findQuote') {
 						const query = textParam(this.getNodeParameter('query', i));
 						const limit = this.getNodeParameter('limit', i, 50) as number;

@@ -30,7 +30,7 @@ export class TranscribeSoTrigger implements INodeType {
 		version: [1],
 		subtitle: 'New completed transcription',
 		description:
-			'(Beta) Starts the workflow when a transcription in your transcribe.so account completes',
+			'Starts the workflow once for each transcription in your transcribe.so account that completes after activation, in the order they finished. The first check only records where to start.',
 		defaults: {
 			name: 'transcribe.so Trigger',
 		},
@@ -57,13 +57,6 @@ export class TranscribeSoTrigger implements INodeType {
 					},
 				],
 				default: 'transcriptionCompleted',
-			},
-			{
-				displayName:
-					'Beta. The very first check only records where to start; later checks report each newly completed transcription once, in the order they finished. After a reactivation it resumes from where it stopped.',
-				name: 'notice',
-				type: 'notice',
-				default: '',
 			},
 		],
 	};
