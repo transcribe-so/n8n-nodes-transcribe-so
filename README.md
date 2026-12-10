@@ -7,7 +7,7 @@ This is an n8n community node package for [transcribe.so](https://transcribe.so)
 - [Installation](#installation)
 - [Credentials](#credentials)
 - [Operations](#operations)
-- [Trigger (Beta)](#trigger-beta)
+- [Trigger](#trigger)
 - [Using it as an AI agent tool](#using-it-as-an-ai-agent-tool)
 - [Long recordings: the Wait node callback pattern](#long-recordings-the-wait-node-callback-pattern)
 - [Compatibility](#compatibility)
@@ -41,8 +41,8 @@ A **read-only** key can get, list, download and search, but cannot start, ask or
 | **Create** | Starts a transcription of a public video, podcast or audio link. Optional: language, maximum charge in USD, your own client reference, and a callback URL. Turn on **Wait for Completion** to keep the step running until the job finishes (default limit 10 minutes); the output then also carries `transcript_text`, the plain transcript without speaker labels or timestamps (the same text **Get Transcript** returns with its defaults). If the job is still running at the limit, the step returns the job with `status: "processing"` and `wait_timed_out: true` instead of failing, so you can check it later with **Get**. |
 | **Get** | Returns the status and details of one transcription. |
 | **Get Many** | Lists your transcriptions, newest first, with **Return All** or a **Limit**. Filter by status, client reference, or API-started jobs only. |
-| **Get Transcript** | Returns the full transcript as plain text or Markdown. Speaker labels and timestamps are off by default and can be turned on. |
-| **Get Subtitles** | Returns an SRT, WebVTT, word-timed WebVTT or JSON subtitle file as binary data, ready for a file or upload node. |
+| **Get Transcript** | Returns the full transcript as plain text or Markdown. Speaker labels and timestamps are off by default; turn them on under **Options**. |
+| **Get Subtitles** | Returns an SRT, WebVTT, word-timed WebVTT or JSON subtitle file as binary data, ready for a file or upload node. Speaker labels are off by default; turn them on under **Options**. |
 | **Ask** | Answers a question from one completed transcription, with citations that link to the exact moment. |
 | **Delete** | Deletes a transcription. This cannot be undone. |
 
@@ -50,8 +50,8 @@ A **read-only** key can get, list, download and search, but cannot start, ask or
 
 | Operation | What it does |
 | --- | --- |
-| **Find Quote** | Finds a phrase across all your completed transcriptions (or a list of IDs). Returns one item per match with the speaker, start and end time, a readable `timestamp`, and a link. |
-| **Ask** | Answers a question across your whole library, or up to 50 chosen transcriptions, with citations. |
+| **Find Quote** | Finds a phrase across all your completed transcriptions (or the IDs you list under **Options**). Returns one item per match with the speaker, start and end time, a readable `timestamp`, and a link. |
+| **Ask** | Answers a question across your whole library, or up to 50 transcriptions you list under **Options**, with citations. |
 
 ### Costs and safety
 
@@ -61,16 +61,16 @@ A **read-only** key can get, list, download and search, but cannot start, ask or
 - The same holds for a job that starts and later fails: **Retry On Fail** replays the same key and gets back the same failed job instead of starting a fresh one. To try again, run a new execution or change the node's inputs.
 - Questions (**Ask**) use your plan's daily question allowance. They are never billed to your wallet.
 
-## Trigger (Beta)
+## Trigger
 
 **transcribe.so Trigger** is a polling trigger that starts your workflow when a transcription completes. Set how often it checks in the node's **Poll Times** setting.
 
-- The first check after you activate the workflow only records where to start. Jobs that complete after that start the workflow, one item per job.
+- The very first check after you activate the workflow only records where to start; it does not start the workflow. Later checks report each newly completed transcription once, in the order they finished, one item per job.
 - Each check re-reads a short window of recent completions and skips jobs it has already reported, so a job is reported once even when several finish at the same moment.
 - If you deactivate the workflow and activate it again later, it continues from where it stopped.
 - When you test the trigger in the editor, it returns your most recent completed transcription.
 
-The trigger is in beta. Each check reads your completed jobs in the order they finished and reports each one once, so a long job that finishes after you started many newer ones is still reported. Use the Wait node pattern below when a workflow must act on one specific job.
+A long job that finishes after you started many newer ones is still reported. Use the Wait node pattern below when a workflow must act on one specific job.
 
 ## Using it as an AI agent tool
 

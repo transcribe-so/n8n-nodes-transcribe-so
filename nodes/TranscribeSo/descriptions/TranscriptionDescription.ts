@@ -285,20 +285,28 @@ export const transcriptionFields: INodeProperties[] = [
 		displayOptions: show(['getTranscript']),
 	},
 	{
-		displayName: 'Speaker Labels',
-		name: 'speakerLabels',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to prefix each turn or cue with its speaker label',
-		displayOptions: show(['getTranscript', 'getSubtitles']),
-	},
-	{
-		displayName: 'Timestamps',
-		name: 'timestamps',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to prefix each turn with its time in the recording',
+		displayName: 'Options',
+		name: 'options',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
 		displayOptions: show(['getTranscript']),
+		options: [
+			{
+				displayName: 'Speaker Labels',
+				name: 'speakerLabels',
+				type: 'boolean',
+				default: false,
+				description: 'Whether to prefix each turn with its speaker label',
+			},
+			{
+				displayName: 'Timestamps',
+				name: 'timestamps',
+				type: 'boolean',
+				default: false,
+				description: 'Whether to prefix each turn with its time in the recording',
+			},
+		],
 	},
 
 	// ----------------------------------------------------------------
@@ -341,6 +349,23 @@ export const transcriptionFields: INodeProperties[] = [
 		required: true,
 		description: 'The name of the output binary field to put the subtitle file in',
 		displayOptions: show(['getSubtitles']),
+	},
+	{
+		displayName: 'Options',
+		name: 'options',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
+		displayOptions: show(['getSubtitles']),
+		options: [
+			{
+				displayName: 'Speaker Labels',
+				name: 'speakerLabels',
+				type: 'boolean',
+				default: false,
+				description: 'Whether to prefix each cue with its speaker label',
+			},
+		],
 	},
 
 	// ----------------------------------------------------------------

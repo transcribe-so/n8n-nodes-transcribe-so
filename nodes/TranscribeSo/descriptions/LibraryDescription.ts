@@ -77,18 +77,27 @@ export const libraryFields: INodeProperties[] = [
 		},
 	},
 	{
-		displayName: 'Transcription IDs',
-		name: 'transcriptionIds',
-		type: 'string',
-		default: '',
-		placeholder: '4821,4822',
-		description:
-			'Optional comma-separated transcription IDs (up to 50) to limit the search to. Also accepts an expression that returns a number or an array of IDs. Leave empty to use the whole library.',
+		displayName: 'Options',
+		name: 'options',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
 		displayOptions: {
 			show: {
 				resource: ['library'],
 				operation: ['findQuote', 'askLibrary'],
 			},
 		},
+		options: [
+			{
+				displayName: 'Transcription IDs',
+				name: 'transcriptionIds',
+				type: 'string',
+				default: '',
+				placeholder: '4821,4822',
+				description:
+					'Comma-separated transcription IDs (up to 50) to limit the search to. Also accepts an expression that returns a number or an array of IDs. Leave out to use the whole library.',
+			},
+		],
 	},
 ];

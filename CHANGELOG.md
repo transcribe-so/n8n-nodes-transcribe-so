@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+Changes asked for by n8n's verification review. Requests to the API are unchanged.
+
+- Optional fields now sit in an **Options** collection instead of the top of the form: **Transcription IDs** on Library > Ask and Find Quote, **Speaker Labels** on Transcription > Get Transcript and Get Subtitles, and **Timestamps** on Get Transcript. Each keeps its old default when left out. A workflow saved with 0.1.2 that set one of these fields needs it set again under Options.
+- **transcribe.so Trigger**: the long notice and the word "Beta" are gone from the node form. The node description now says how it works, and the README's Trigger section has the full explanation.
+
 ## 0.1.2
 
 - Fix: Find Quote and Ask (Library) no longer fail with `value.split is not a function` when Transcription IDs is an expression that returns a number, such as `{{ $json.id }}`. The field now accepts a number, a comma separated list, or an array of numbers or strings, and names any value that is not a positive whole number.

@@ -137,7 +137,7 @@ async function main() {
 		operation: 'findQuote',
 		query,
 		limit: 3,
-		transcriptionIds: '',
+		options: {},
 	});
 	console.log(
 		`findQuote: ${quotes.length} hits, first timestamp=${quotes[0] ? quotes[0].json.timestamp : 'none'}`,
@@ -157,7 +157,7 @@ async function main() {
 			resource: 'library',
 			operation: 'askLibrary',
 			question: 'What is the main topic?',
-			transcriptionIds: id,
+			options: { transcriptionIds: id },
 		});
 		console.log(
 			`askLibrary: no_answer=${lib[0].json.no_answer}, citations=${(lib[0].json.citations || []).length}`,

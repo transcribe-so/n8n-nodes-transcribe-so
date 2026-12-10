@@ -157,7 +157,7 @@ test('get subtitles returns a binary file', async () => {
 			transcriptionId: '4821',
 			subtitleFormat: 'vtt',
 			subtitlePreset: 'podcast',
-			speakerLabels: false,
+			options: { speakerLabels: false },
 			binaryPropertyName: 'data',
 		},
 		handler: () => jsonResponse(200, Buffer.from('WEBVTT\n\n00:00.000 --> 00:01.000\nHi')),
@@ -184,7 +184,7 @@ test('find quote returns one item per hit with a readable timestamp', async () =
 			operation: 'findQuote',
 			query: 'pricing',
 			limit: 10,
-			transcriptionIds: '4821, 4822',
+			options: { transcriptionIds: '4821, 4822' },
 		},
 		handler: () =>
 			jsonResponse(200, {
@@ -209,7 +209,12 @@ test('find quote returns one item per hit with a readable timestamp', async () =
 
 async function findQuoteIds(transcriptionIds) {
 	const ctx = executeContext({
-		params: { resource: 'library', operation: 'findQuote', query: 'pricing', transcriptionIds },
+		params: {
+			resource: 'library',
+			operation: 'findQuote',
+			query: 'pricing',
+			options: { transcriptionIds },
+		},
 		handler: () => jsonResponse(200, { hits: [] }),
 	});
 	await node.execute.call(ctx);
@@ -247,7 +252,7 @@ test('find quote refuses bad ids before any request', async () => {
 				resource: 'library',
 				operation: 'findQuote',
 				query: 'pricing',
-				transcriptionIds: bad,
+				options: { transcriptionIds: bad },
 			},
 			handler: () => jsonResponse(200, { hits: [] }),
 		});
@@ -267,7 +272,12 @@ test('find quote refuses more than 50 ids before any request', async () => {
 	const ids = Array.from({ length: 51 }, (_, index) => index + 1);
 	assert.equal((await findQuoteIds(ids.slice(0, 50))).split(',').length, 50);
 	const ctx = executeContext({
-		params: { resource: 'library', operation: 'findQuote', query: 'pricing', transcriptionIds: ids },
+		params: {
+			resource: 'library',
+			operation: 'findQuote',
+			query: 'pricing',
+			options: { transcriptionIds: ids },
+		},
 		handler: () => jsonResponse(200, { hits: [] }),
 	});
 	await assert.rejects(
@@ -324,7 +334,12 @@ test('create drops a NaN client reference and a boolean language', async () => {
 
 test('ask library sends numeric ids from an expression as an array', async () => {
 	const ctx = executeContext({
-		params: { resource: 'library', operation: 'askLibrary', question: 42, transcriptionIds: 7 },
+		params: {
+			resource: 'library',
+			operation: 'askLibrary',
+			question: 42,
+			options: { transcriptionIds: 7 },
+		},
 		handler: () => jsonResponse(200, { answer: 'ok' }),
 	});
 	await node.execute.call(ctx);
@@ -542,6 +557,67 @@ test('get transcript and create transcript_text use the same plain-text query', 
 	});
 	await node.execute.call(create);
 	assert.deepEqual(create.calls[2].options.qs, ctx.calls[0].options.qs);
+});
+
+test('get transcript and get subtitles read speaker labels and timestamps from options', async () => {
+	const transcript = executeContext({
+		params: {
+			resource: 'transcription',
+			operation: 'getTranscript',
+			transcriptionId: '9',
+			transcriptFormat: 'md',
+			options: { speakerLabels: true, timestamps: true },
+		},
+		handler: () => jsonResponse(200, 'text'),
+	});
+	await node.execute.call(transcript);
+	assert.deepEqual(transcript.calls[0].options.qs, {
+		format: 'md',
+		speaker_labels: 'true',
+		timestamps: 'true',
+	});
+
+	const subtitles = executeContext({
+		params: {
+			resource: 'transcription',
+			operation: 'getSubtitles',
+			transcriptionId: '9',
+			binaryPropertyName: 'data',
+			options: { speakerLabels: true },
+		},
+		handler: () => jsonResponse(200, Buffer.from('1\n')),
+	});
+	await node.execute.call(subtitles);
+	assert.deepEqual(subtitles.calls[0].options.qs, {
+		format: 'srt',
+		preset: 'youtube',
+		speaker_labels: 'true',
+	});
+});
+
+test('options left empty keep the defaults: subtitles without speaker labels, library ask over the whole library', async () => {
+	const subtitles = executeContext({
+		params: {
+			resource: 'transcription',
+			operation: 'getSubtitles',
+			transcriptionId: '9',
+			binaryPropertyName: 'data',
+		},
+		handler: () => jsonResponse(200, Buffer.from('1\n')),
+	});
+	await node.execute.call(subtitles);
+	assert.deepEqual(subtitles.calls[0].options.qs, {
+		format: 'srt',
+		preset: 'youtube',
+		speaker_labels: 'false',
+	});
+
+	const ask = executeContext({
+		params: { resource: 'library', operation: 'askLibrary', question: 'who spoke first?', options: {} },
+		handler: () => jsonResponse(200, { answer: 'ok' }),
+	});
+	await node.execute.call(ask);
+	assert.deepEqual(ask.calls[0].options.body, { question: 'who spoke first?' });
 });
 
 test('get many with a status filter always asks for full pages', async () => {
